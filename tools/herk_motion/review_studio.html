@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio de review</title>
+<style>
+:root{--bg:#0d0e10;--panel:#16181c;--line:#2a2d33;--txt:#e9eaec;--dim:#8b9097;--acc:#ffd84a;--red:#ff3b3b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--txt);font:14px/1.4 "Inter",system-ui,sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid var(--line)}
+header b{font-size:15px}header .dim{color:var(--dim)}
+header .sp{flex:1}
+button{background:#23262c;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font:inherit;cursor:pointer}
+button:hover{border-color:#4a4f57}
+button.on{background:var(--acc);color:#111;border-color:var(--acc);font-weight:700}
+button.main{background:var(--acc);color:#111;border:0;font-weight:700}
+main{flex:1;display:flex;min-height:0}
+#left{flex:1;display:flex;flex-direction:column;align-items:center;padding:12px;gap:10px;min-width:0}
+#tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sw{width:24px;height:24px;border-radius:50%;border:2px solid transparent;cursor:pointer}
+.sw.on{border-color:#fff}
+#stage{position:relative;flex:1;min-height:0;aspect-ratio:9/16;max-width:100%}
+#stage video,#stage canvas,#stage hyperframes-player{position:absolute;inset:0;width:100%;height:100%;border-radius:10px}
+#stage video{background:#000;object-fit:contain}
+#stage canvas{cursor:crosshair}
+#stage.pointer canvas{pointer-events:none}
+#ctrl{display:flex;gap:10px;align-items:center;width:100%;max-width:900px}
+#time{font-variant-numeric:tabular-nums;color:var(--dim);min-width:120px}
+#tl{position:relative;flex:1;height:46px;background:var(--panel);border-radius:8px;cursor:pointer;overflow:hidden}
+.sc{position:absolute;top:0;height:26px;border-right:1px solid var(--bg);font-size:10px;color:var(--dim);padding:6px 4px;white-space:nowrap;overflow:hidden}
+.sc:nth-child(odd){background:#1d2026}.sc:nth-child(even){background:#22262d}
+.mk{position:absolute;top:28px;width:10px;height:14px;margin-left:-5px;background:var(--acc);clip-path:polygon(50% 100%,0 0,100% 0)}
+.mk.rg{background:var(--red)}
+#ph{position:absolute;top:0;bottom:0;width:2px;background:#fff;pointer-events:none}
+aside{width:420px;border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+aside h3{font-size:12px;letter-spacing:.08em;color:var(--dim);margin:12px 14px 6px;text-transform:uppercase}
+#composer{padding:0 14px 12px;border-bottom:1px solid var(--line)}
+#ctx{font-size:12px;color:var(--dim);margin-bottom:6px;min-height:17px}
+textarea{width:100%;height:78px;background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;resize:vertical}
+#composer .row{display:flex;gap:8px;margin-top:8px}
+#words{padding:8px 14px;max-height:26vh;overflow:auto;border-bottom:1px solid var(--line);line-height:1.9}
+#words span{cursor:pointer;padding:1px 2px;border-radius:4px}
+#words span:hover{background:#2a2d33}
+#words span.cur{background:#3a3417;color:var(--acc)}
+#words span.sel{background:var(--acc);color:#111}
+#list{flex:1;overflow:auto;padding:4px 14px 14px}
+.cm{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;margin-bottom:8px;display:flex;gap:8px;cursor:pointer}
+.cm img{width:54px;border-radius:6px;flex:none;align-self:flex-start}
+.cm .t{font-size:11px;color:var(--acc)}
+.cm .x{margin-left:auto;align-self:flex-start;background:none;border:0;color:var(--dim);padding:0 4px}
+#foot{padding:12px 14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+#out{display:none;white-space:pre-wrap;font-size:12px;background:var(--panel);border-radius:8px;padding:8px;max-height:22vh;overflow:auto}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--acc);color:#111;font-weight:700;padding:10px 18px;border-radius:10px;opacity:0;transition:.25s;pointer-events:none}
+kbd{background:#23262c;border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:11px}
+</style>
+</head>
+<body>
+<header>
+  <b>Studio de review</b><span class="dim" id="proj"></span>
+  <span class="sp"></span>
+  <span class="dim"><kbd>Espace</kbd> lecture · <kbd>←</kbd><kbd>→</kbd> image par image · <kbd>C</kbd> commenter · <kbd>Ctrl Z</kbd> annuler le dernier trait</span>
+</header>
+<main>
+  <section id="left">
+    <div id="tools">
+      <button data-tool="pointer">Lecture</button>
+      <button data-tool="ellipse" class="on">◯ Entourer</button>
+      <button data-tool="rect">▭ Encadrer</button>
+      <button data-tool="arrow">➜ Flèche</button>
+      <button data-tool="pen">✎ Crayon</button>
+      <span style="width:10px"></span>
+      <span class="sw on" data-c="#ff3b3b" data-n="rouge" style="background:#ff3b3b"></span>
+      <span class="sw" data-c="#ffd84a" data-n="jaune" style="background:#ffd84a"></span>
+      <span class="sw" data-c="#3ee07a" data-n="vert" style="background:#3ee07a"></span>
+      <span class="sw" data-c="#38b6ff" data-n="bleu" style="background:#38b6ff"></span>
+      <span style="width:10px"></span>
+      <button id="undo">Annuler</button><button id="clear">Effacer</button>
+    </div>
+    <div id="stage"><video id="v" preload="auto" playsinline></video><canvas id="cv"></canvas></div>
+    <div id="ctrl">
+      <button id="play">▶</button><span id="time">0:00.00 / 0:00.00</span>
+      <div id="tl"><div id="ph"></div></div>
+    </div>
+  </section>
+  <aside>
+    <h3>Nouveau commentaire</h3>
+    <div id="composer">
+      <div id="ctx"></div>
+      <textarea id="txt" placeholder="Ex. : ici c'est trop vide, mets un vrai motion design ; enlève ce logo ; texte trop petit…"></textarea>
+      <div class="row"><button class="main" id="add">Ajouter le commentaire</button><span class="dim" style="font-size:12px;align-self:center">Clic sur un mot = aller au mot · Maj+clic = choisir une phrase</span></div>
+    </div>
+    <h3>Ce qui est dit</h3>
+    <div id="words"></div>
+    <h3 id="lh">Commentaires (0)</h3>
+    <div id="list"></div>
+    <div id="foot">
+      <button class="main" id="save">Enregistrer + copier le prompt pour Claude</button>
+      <div id="out"></div>
+    </div>
+  </aside>
+</main>
+<div id="toast"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+let v = $('#v');
+const cv = $('#cv'), ctx = cv.getContext('2d'), stage = $('#stage');
+// Mode direct (--live) : la composition HyperFrames est jouée telle quelle, sans MP4.
+// L'adaptateur donne au lecteur la même interface qu'une <video> pour tout le reste du studio.
+function liveAdapter(base, W, H) {
+  const p = document.createElement('hyperframes-player');
+  // Le son du cadre est coupé AVANT le chargement (sinon il joue en plus des copies du studio : voix doublée, effet « puits », 2026-11-29)
+  p.setAttribute('muted', ''); p.setAttribute('volume', '0');
+  p.setAttribute('src', base + '/composition/index.html');
+  v.replaceWith(p);
+  const ev = {};
+  const fire = (n) => (ev[n] || []).forEach(f => f());
+  let t = 0;
+  p.addEventListener('ready', () => fire('loadedmetadata'));
+  p.addEventListener('timeupdate', (e) => { t = e.detail.currentTime; });
+  // Son : Chrome bloque l'audio du cadre (autre port = autre origine). Les <audio> de la composition
+  // (liste dans /api/meta) sont rejoués ici, dans la page du studio, et recalés sur le temps du lecteur.
+  const mirrors = [];
+  (META.audio || []).forEach(a => {  // liste donnée par le serveur du studio (même origine, pas de CORS)
+    const m = new Audio(a.src); m.preload = 'auto'; m.volume = Math.min(1, a.volume);
+    mirrors.push({ m, start: a.start });
+  });
+  try { p.muted = true; p.volume = 0; } catch (e) {}
+  p.addEventListener('ready', () => { try { p.muted = true; p.volume = 0; } catch (e) {} });
+  const now = () => p.currentTime ?? t;
+  const syncAudio = (playing) => mirrors.forEach(({ m, start }) => {
+    const x = now() - start;
+    if (x < 0 || (m.duration && x > m.duration)) { m.pause(); return; }
+    if (Math.abs(m.currentTime - x) > 0.15) m.currentTime = x;
+    if (playing && m.paused) m.play().catch(() => {}); else if (!playing) m.pause();
+  });
+  setInterval(() => { if (mirrors.length) syncAudio(p.paused === false); }, 250);
+  return {
+    get currentTime() { return p.currentTime ?? t; }, set currentTime(x) { const D = p.duration || META.duration || x; p.seek(Math.max(0, Math.min(x, D))); t = Math.max(0, Math.min(x, D)); setTimeout(() => syncAudio(p.paused === false), 50); },
+    get duration() { return p.duration || META.duration || 0; }, get paused() { return p.paused !== false; },
+    play() { p.play(); syncAudio(true); fire('play'); }, pause() { p.pause(); syncAudio(false); },
+    videoWidth: W, videoHeight: H,
+    addEventListener(n, f) { (ev[n] = ev[n] || []).push(f); },
+  };
+}
+let META = null, tool = 'ellipse', color = '#ff3b3b', colorName = 'rouge';
+let shapes = [], drawing = null, sel = null, comments = [];
+const KEY = () => 'review:' + META.project + ':' + META.video_name;
+const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
+const toast = (m) => { const e = $('#toast'); e.textContent = m; e.style.opacity = 1; setTimeout(() => e.style.opacity = 0, 1800); };
+const sceneAt = (t) => (META.scenes.find(s => t >= s.start && t < s.end) || {}).id || '';
+
+// ---------- chargement ----------
+fetch('/api/meta').then(r => r.json()).then(m => {
+  META = m;
+  $('#proj').textContent = `${m.project} · ${m.video_name}` + (m.rounds.length ? ` · ${m.rounds.length} review(s) déjà faite(s)` : '');
+  if (m.live) {
+    const sc = document.createElement('script'); sc.src = m.live + '/player.js';
+    sc.onload = () => {
+      v = liveAdapter(m.live, m.width, m.height); v.addEventListener('loadedmetadata', onMeta);
+      v.addEventListener('play', () => { if (shapes.length) { shapes = []; redraw(); } });
+    };
+    document.head.appendChild(sc);
+  } else { v.src = m.video; }
+  try { comments = JSON.parse(localStorage.getItem(KEY()) || '[]'); } catch (e) { comments = []; }
+  $('#words').innerHTML = m.words.map((w, i) => `<span data-i="${i}">${w.text}</span>`).join(' ');
+  renderList();
+});
+v.addEventListener('loadedmetadata', onMeta);
+function onMeta() {
+  // cadre au format de la vidéo : 9:16 par défaut, 16:9 pour les vidéos YouTube
+  stage.style.aspectRatio = `${v.videoWidth} / ${v.videoHeight}`;
+  if (v.videoWidth > v.videoHeight) Object.assign(stage.style, { flex: '0 1 auto', width: '100%', maxHeight: 'calc(100% - 110px)' });
+  buildTimeline(); fit();
+}
+
+// ---------- timeline ----------
+function buildTimeline() {
+  const tl = $('#tl'), d = v.duration;
+  tl.querySelectorAll('.sc,.mk').forEach(e => e.remove());
+  META.scenes.forEach(s => {
+    const e = document.createElement('div'); e.className = 'sc';
+    e.style.left = (s.start / d * 100) + '%'; e.style.width = ((s.end - s.start) / d * 100) + '%';
+    e.textContent = s.id.replace(/^s\d+-/, ''); e.title = s.id; tl.appendChild(e);
+  });
+  comments.forEach(c => {
+    const e = document.createElement('div'); e.className = 'mk' + (c.t_end ? ' rg' : '');
+    e.style.left = (c.t / d * 100) + '%'; tl.appendChild(e);
+  });
+}
+$('#tl').addEventListener('click', (e) => { const r = e.currentTarget.getBoundingClientRect(); v.currentTime = (e.clientX - r.left) / r.width * v.duration; });
+function tick() {
+  const t = v.currentTime || 0, d = v.duration || 1;
+  $('#ph').style.left = (t / d * 100) + '%';
+  $('#time').textContent = `${fmt(t)} / ${fmt(d)}`;
+  $('#play').textContent = v.paused ? '▶' : '❚❚';
+  document.querySelectorAll('#words span.cur').forEach(e => e.classList.remove('cur'));
+  if (META) { const i = META.words.findIndex(w => t >= w.start && t < w.end + 0.05); if (i >= 0) { const e = $(`#words span[data-i="${i}"]`); e.classList.add('cur'); } }
+  updateCtx();
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+$('#play').onclick = () => v.paused ? v.play() : v.pause();
+v.addEventListener('play', () => { if (shapes.length) { shapes = []; redraw(); } });
+
+// ---------- mots ----------
+$('#words').addEventListener('click', (e) => {
+  const i = +e.target.dataset.i; if (isNaN(i)) return;
+  if (e.shiftKey && sel) { sel = { a: Math.min(sel.a, i), b: Math.max(sel.a, i) }; }
+  else { sel = { a: i, b: i }; v.currentTime = META.words[i].start; }
+  if (!e.shiftKey) v.pause();
+  document.querySelectorAll('#words span.sel').forEach(x => x.classList.remove('sel'));
+  for (let k = sel.a; k <= sel.b; k++) $(`#words span[data-i="${k}"]`).classList.add('sel');
+});
+function selWords() { return sel ? META.words.slice(sel.a, sel.b + 1).map(w => w.text).join(' ') : ''; }
+function updateCtx() {
+  if (!META) return;
+  const t = sel && sel.b > sel.a ? META.words[sel.a].start : v.currentTime;
+  const end = sel && sel.b > sel.a ? META.words[sel.b].end : null;
+  $('#ctx').textContent = `${fmt(t)}${end ? ' → ' + fmt(end) : ''} · scène ${sceneAt(t)}` + (selWords() ? ` · « ${selWords()} »` : '') + (shapes.length ? ` · ${shapes.length} dessin(s)` : '');
+}
+
+// ---------- dessin ----------
+function fit() {
+  const r = stage.getBoundingClientRect(), k = devicePixelRatio || 1;
+  cv.width = r.width * k; cv.height = r.height * k; ctx.setTransform(k, 0, 0, k, 0, 0); redraw();
+}
+addEventListener('resize', fit);
+// zone réellement occupée par l'image dans le cadre (object-fit: contain)
+function frameBox() {
+  const r = stage.getBoundingClientRect(), vw = v.videoWidth || 9, vh = v.videoHeight || 16;
+  const s = Math.min(r.width / vw, r.height / vh), w = vw * s, h = vh * s;
+  return { x: (r.width - w) / 2, y: (r.height - h) / 2, w, h };
+}
+const norm = (e) => { const r = cv.getBoundingClientRect(), b = frameBox(); return [(e.clientX - r.left - b.x) / b.w, (e.clientY - r.top - b.y) / b.h]; };
+function drawShape(g, s, W, H, ox = 0, oy = 0) {
+  const X = (x) => ox + x * W, Y = (y) => oy + y * H, lw = Math.max(3, W / 120);
+  g.save(); g.strokeStyle = s.color; g.fillStyle = s.color; g.lineWidth = lw; g.lineCap = 'round'; g.lineJoin = 'round';
+  g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = lw * 1.5;
+  const [x1, y1, x2, y2] = s.p;
+  g.beginPath();
+  if (s.type === 'ellipse') { g.ellipse(X((x1 + x2) / 2), Y((y1 + y2) / 2), Math.abs(X(x2) - X(x1)) / 2, Math.abs(Y(y2) - Y(y1)) / 2, 0, 0, Math.PI * 2); g.stroke(); }
+  else if (s.type === 'rect') { g.strokeRect(X(Math.min(x1, x2)), Y(Math.min(y1, y2)), Math.abs(X(x2) - X(x1)), Math.abs(Y(y2) - Y(y1))); }
+  else if (s.type === 'arrow') {
+    g.moveTo(X(x1), Y(y1)); g.lineTo(X(x2), Y(y2)); g.stroke();
+    const a = Math.atan2(Y(y2) - Y(y1), X(x2) - X(x1)), L = lw * 5;
+    g.beginPath(); g.moveTo(X(x2), Y(y2)); g.lineTo(X(x2) - L * Math.cos(a - .45), Y(y2) - L * Math.sin(a - .45)); g.lineTo(X(x2) - L * Math.cos(a + .45), Y(y2) - L * Math.sin(a + .45)); g.closePath(); g.fill();
+  } else if (s.type === 'pen') { s.pts.forEach(([x, y], i) => i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y))); g.stroke(); }
+  g.restore();
+}
+function redraw() {
+  const r = stage.getBoundingClientRect(), b = frameBox();
+  ctx.clearRect(0, 0, r.width, r.height);
+  [...shapes, ...(drawing ? [drawing] : [])].forEach(s => drawShape(ctx, s, b.w, b.h, b.x, b.y));
+}
+cv.addEventListener('pointerdown', (e) => {
+  if (tool === 'pointer') return;
+  v.pause(); cv.setPointerCapture(e.pointerId);
+  const [x, y] = norm(e);
+  drawing = { type: tool, color, colorName, p: [x, y, x, y], pts: [[x, y]] };
+});
+cv.addEventListener('pointermove', (e) => {
+  if (!drawing) return; const [x, y] = norm(e);
+  drawing.p[2] = x; drawing.p[3] = y; if (drawing.type === 'pen') drawing.pts.push([x, y]); redraw();
+});
+cv.addEventListener('pointerup', () => {
+  if (!drawing) return;
+  const [x1, y1, x2, y2] = drawing.p;
+  if (drawing.type === 'pen' ? drawing.pts.length > 2 : Math.hypot(x2 - x1, y2 - y1) > 0.01) shapes.push(drawing);
+  drawing = null; redraw(); $('#txt').focus();
+});
+document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => {
+  tool = b.dataset.tool; document.querySelectorAll('[data-tool]').forEach(x => x.classList.toggle('on', x === b));
+  stage.classList.toggle('pointer', tool === 'pointer');
+});
+document.querySelectorAll('.sw').forEach(s => s.onclick = () => {
+  color = s.dataset.c; colorName = s.dataset.n; document.querySelectorAll('.sw').forEach(x => x.classList.toggle('on', x === s));
+});
+$('#undo').onclick = () => { shapes.pop(); redraw(); };
+$('#clear').onclick = () => { shapes = []; redraw(); };
+
+// ---------- commentaires ----------
+const NAMES = { ellipse: 'cercle', rect: 'cadre', arrow: 'flèche', pen: 'trait' };
+function snapshot() {
+  const W = v.videoWidth > v.videoHeight ? 960 : 540, H = Math.round(W * (v.videoHeight || 1920) / (v.videoWidth || 1080));
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  if (!META.live) g.drawImage(v, 0, 0, W, H);  // en direct : le serveur pose l'image réelle sous les dessins
+  shapes.forEach(s => drawShape(g, s, W, H));
+  return c.toDataURL('image/png');
+}
+function box(s) {
+  const xs = s.type === 'pen' ? s.pts.map(p => p[0]) : [s.p[0], s.p[2]], ys = s.type === 'pen' ? s.pts.map(p => p[1]) : [s.p[1], s.p[3]];
+  const x = Math.min(...xs), y = Math.min(...ys);
+  return [x, y, Math.max(...xs) - x, Math.max(...ys) - y].map(n => Math.max(0, Math.min(1, +n.toFixed(3))));
+}
+function addComment() {
+  const text = $('#txt').value.trim();
+  if (!text && !shapes.length) { toast('Écris un commentaire ou dessine sur l’image'); return; }
+  const range = sel && sel.b > sel.a;
+  const t = range ? META.words[sel.a].start : +v.currentTime.toFixed(2);
+  comments.push({
+    id: Date.now(), t, t_end: range ? META.words[sel.b].end : null, scene: sceneAt(t), words: selWords(), text,
+    shapes: shapes.map(s => ({ type: NAMES[s.type], color: s.colorName, box: box(s) })), image: snapshot(), _shapes: shapes,
+  });
+  comments.sort((a, b) => a.t - b.t);
+  $('#txt').value = ''; shapes = []; sel = null; redraw();
+  document.querySelectorAll('#words span.sel').forEach(x => x.classList.remove('sel'));
+  persist(); renderList(); buildTimeline(); toast('Commentaire ajouté');
+}
+$('#add').onclick = addComment;
+function persist() { try { localStorage.setItem(KEY(), JSON.stringify(comments)); } catch (e) { } }
+function renderList() {
+  $('#lh').textContent = `Commentaires (${comments.length})`;
+  $('#list').innerHTML = comments.map((c, i) => `<div class="cm" data-i="${i}"><img src="${c.image}"><div><div class="t">${fmt(c.t)}${c.t_end ? ' → ' + fmt(c.t_end) : ''} · ${c.scene}</div>${c.words ? `<div class="dim" style="font-size:12px;color:var(--dim)">« ${c.words} »</div>` : ''}<div>${(c.text || '(dessin seul)').replace(/</g, '&lt;')}</div></div><button class="x" data-del="${i}">✕</button></div>`).join('');
+}
+$('#list').addEventListener('click', (e) => {
+  if (e.target.dataset.del !== undefined) { comments.splice(+e.target.dataset.del, 1); persist(); renderList(); buildTimeline(); return; }
+  const card = e.target.closest('.cm'); if (!card) return;
+  const c = comments[+card.dataset.i]; v.pause(); v.currentTime = c.t; shapes = (c._shapes || []).slice(); redraw();
+});
+$('#save').onclick = async () => {
+  if (!comments.length) { toast('Aucun commentaire'); return; }
+  const body = { comments: comments.map(({ _shapes, id, ...c }) => c) };
+  if (META.live) toast('Capture des images en cours (environ 1 min)…');
+  const r = await fetch('/api/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+  $('#out').style.display = 'block'; $('#out').textContent = r.prompt;
+  try { await navigator.clipboard.writeText(r.prompt); toast('Prompt copié, colle-le à Claude'); }
+  catch (e) { toast('Enregistré. Copie le texte ci-dessous'); }
+  comments = []; persist(); renderList(); buildTimeline();
+};
+
+// ---------- clavier ----------
+addEventListener('keydown', (e) => {
+  const typing = document.activeElement === $('#txt');
+  if (typing) { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); addComment(); } if (e.key === 'Escape') $('#txt').blur(); return; }
+  if (e.code === 'Space') { e.preventDefault(); v.paused ? v.play() : v.pause(); }
+  else if (e.key === 'ArrowRight') { v.pause(); v.currentTime += e.shiftKey ? 1 : 1 / 30; }
+  else if (e.key === 'ArrowLeft') { v.pause(); v.currentTime -= e.shiftKey ? 1 : 1 / 30; }
+  else if (e.key.toLowerCase() === 'c') { e.preventDefault(); v.pause(); $('#txt').focus(); }
+  else if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey)) { shapes.pop(); redraw(); }
+});
+</script>
+</body>
+</html>
