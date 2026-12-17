@@ -69,7 +69,7 @@ for w in words:
     new = w["text"][-1] in ".?!,:"
 
 REST = 1.08          # agrandissement de départ : marge pour glisser sans zoomer
-MOVE = 1.0           # durée d'un mouvement (expo.out : la moitié du trajet en 0,1 s, comme la référence)
+MOVE = 1.8           # durée d'un mouvement, ease sine.inOut : démarre et s'arrête en douceur (retour de l'utilisateur : « trop vite, agressif, il faut qu'il aille doucement, 4/10 »)
 DRIFT = 0.005        # dérive lente par seconde entre deux mouvements
 # La référence ne zoome pas à chaque phrase : glissements seuls, poussées, reculs, et des moments sans mouvement.
 KINDS = ["push", "push", "out", "push", "out", "push"]   # un zoom à chaque phrase : avancées et reculs, jamais rien
@@ -98,41 +98,67 @@ def shake(t0):
     return pts
 
 
-MOVES, SHAKES = {}, {}   # n° image -> [(t, durée, scale, x, y)] ; n° image -> points de tremblement
-g = 0                    # compteur global de mouvements
+# Retour de l'utilisateur : trop de zooms, tremblement violent. Donc : un seul zoom doux par image (avancée ou recul, à tour de rôle),
+# et seulement 2 moments forts dans toute la vidéo : un zoom rapide + un tremblement lent et léger.
+SOFT = 0.06                       # amplitude du zoom doux
+# Zooms rapides ciblés : image -> [(instant du mot, point visé fx, fy, zoom ajouté, tremblement lent ?)]
+# (studio de review r1 du 2026-12-17 : $19 au début, les gens, une autre personne, le panneau SHARE $19)
+HITS = {
+    1: [(2.40, .755, .525, .12, True)],    # « nineteen » : déplacement rapide vers le panneau $19 + tremblement
+    2: [(6.00, .35, .62, .12, False)],     # « rich » : zoom rapide vers les gens
+    3: [(8.72, .85, .42, .12, True)],      # « Nobody had money » : zoom rapide vers une autre personne + tremblement
+    11: [(24.72, .50, .40, .10, False)],   # « Coca-Cola »
+    13: [(29.76, .885, .61, .12, False)],  # « nineteen » : zoom vers le panneau SHARE $19
+    25: [(64.08, .50, .55, .10, False)],   # « millionaires »
+}
+STILL = {8}                       # images laissées normales : ni zoom ni dérive (studio r1 : « pas besoin de zoom ici »)
+
+
+def slow_shake(t0):
+    """Tremblement lent et léger (2 Hz, 4 px, 1,4 s, amorti), un point par image à 60 i/s, puis retour à 0."""
+    import math
+    pts = []
+    for k in range(84):
+        t = k / 60
+        env = math.exp(-2.2 * t)
+        pts.append([round(t0 + t, 4), round(4.0 * env * math.sin(2 * math.pi * 2.0 * t), 2),
+                    round(3.0 * env * math.sin(2 * math.pi * 2.3 * t + 1.1), 2),
+                    round(0.12 * env * math.sin(2 * math.pi * 1.7 * t + .5), 3)])
+    pts.append([round(t0 + 1.4, 4), 0, 0, 0])
+    return pts
+
+
+MOVES, SHAKES = {}, {}   # n° image -> [(t, durée, scale, x, y, ease)] ; tremblements
+# Zoom doux sur place vers le point principal (traduit en translation équivalente, origine au centre),
+# puis, aux mots clés, zoom rapide qui va vers le point visé.
+
+
+def toward(s, fx, fy):
+    """Translation qui équivaut à zoomer d'un facteur s vers le point (fx, fy), sans montrer le bord."""
+    x, y = (1 - s) * (fx - 0.5) * W, (1 - s) * (fy - 0.5) * H
+    m_x, m_y = (s - 1) * W / 2, (s - 1) * H / 2
+    return round(max(-m_x, min(m_x, x)), 1), round(max(-m_y, min(m_y, y)), 1)
+
+
 for n, (f, s0, pts) in enumerate(SHOTS):
-    e = ENDS[n]
-    times = [s0] + [t for t in phr if s0 + 0.9 <= t <= e - 0.5]
-    keep = []
-    for t in times:
-        if not keep or t - keep[-1] >= 1.0:
-            keep.append(t)
-    mv, sh, cur, p = [], [], REST, 0
-    x0, y0 = place(cur, *pts[0])
-    for k, t in enumerate(keep):
-        kind = KINDS[g % len(KINDS)]
-        g += 1
-        if kind == "still":
-            continue
-        if kind == "push":
-            cur = min(cur + 0.08, 1.24)
-        elif kind == "out":
-            cur = max(cur - 0.08, REST)
-        if kind == "pan" and len(pts) == 1:
-            x, y = place(cur, *pts[0])
-            x = round(max(-(cur - 1) * W / 2, min((cur - 1) * W / 2, x + (60 if k % 2 else -60))), 1)
-        else:
-            if kind == "pan" or k > 0:
-                p += 1
-            x, y = place(cur, *pts[p % len(pts)])
-        tt = round(t + (0.02 if k == 0 else 0), 2)
-        mv.append((tt, MOVE, round(cur, 3), x, y))
-        if g % SHAKE_EVERY == 0:
-            sh += shake(tt)
-    MOVES[n + 1] = mv
-    SHAKES[n + 1] = sh
-    if n == 0 or True:
-        MOVES[n + 1].insert(0, (round(s0, 2), 0, REST, x0, y0)) if not mv or mv[0][0] > s0 + 0.05 else None
+    e, i = ENDS[n], n + 1
+    fx, fy = pts[0]
+    if i in STILL:
+        MOVES[i], SHAKES[i] = [(round(s0, 2), 0, 1.0, 0, 0, "")], []
+        continue
+    d = min(MOVE, e - s0 - 0.2)
+    if HITS.get(i):
+        d = min(d, HITS[i][0][0] - s0 - 0.15)   # le zoom doux finit avant le zoom rapide (jamais deux tweens en même temps)
+    d = round(max(d, 0.4), 2)
+    a0, a1 = (REST, REST + SOFT) if n % 2 == 0 else (REST + SOFT, REST)
+    mv = [(round(s0, 2), 0, a0, *toward(a0, fx, fy), ""), (round(s0 + 0.05, 2), d, a1, *toward(a1, fx, fy), "sine.inOut")]
+    sh = []
+    for (t, hx, hy, add, shk) in HITS.get(i, []):
+        sc = round(a1 + add, 3)
+        mv.append((t, 0.45, sc, *toward(sc, hx, hy), "power2.out"))
+        if shk:
+            sh += slow_shake(t)
+    MOVES[i], SHAKES[i] = mv, sh
 
 # ---- sous-titres : groupes de 1 à 3 mots, coupés à la ponctuation ----
 chunks, cur = [], []
@@ -180,15 +206,14 @@ html,body{{margin:0;width:1080px;height:1920px;overflow:hidden;background:#000;f
 <script>
 const T={T}, tl=gsap.timeline({{paused:true}});
 const STARTS={json.dumps(STARTS)}, ENDS={json.dumps(ENDS)}, MOVES={json.dumps(MOVES)};
-const REST={REST}, DRIFT={DRIFT}, SHAKES={json.dumps(SHAKES)};
-/* caméra façon ReCode : glissement, poussée ou recul sur certaines phrases (expo.out 1 s), parfois rien, petit tremblement 1 fois sur 3, dérive lente ; fondu de 0,1 s entre images */
+const REST={REST}, DRIFT={DRIFT}, SHAKES={json.dumps(SHAKES)}, STILL={json.dumps(sorted(STILL))};
+/* caméra façon ReCode : un zoom doux par image (avancée ou recul, sine.inOut 1,8 s), 2 zooms rapides (mots clés), sans tremblement ni déplacement, dérive lente ; fondu de 0,1 s entre images */
 STARTS.forEach((s,n)=>{{
   const w='#w'+(n+1), im='#i'+(n+1), e=ENDS[n];
   tl.set(w,{{opacity:1,scale:1}},s);
   if(n>0) tl.fromTo(w,{{opacity:0}},{{opacity:1,duration:.1,ease:'none'}},s);
-  tl.fromTo(w,{{scale:1}},{{scale:1+DRIFT*(e-s+.2),duration:e-s+.2,ease:'none'}},s);
-  MOVES[n+1].forEach(m=>m[1]===0?tl.set(im,{{scale:m[2],x:m[3],y:m[4]}},0):tl.to(im,{{scale:m[2],x:m[3],y:m[4],duration:m[1],ease:'expo.out'}},m[0]));
-  if(!MOVES[n+1].length||MOVES[n+1][0][1]!==0) tl.set(im,{{scale:REST,x:0,y:0}},0);
+  if(!STILL.includes(n+1)) tl.fromTo(w,{{scale:1}},{{scale:1+DRIFT*(e-s+.2),duration:e-s+.2,ease:'none'}},s);
+  MOVES[n+1].forEach(m=>m[1]===0?tl.set(im,{{scale:m[2],x:m[3],y:m[4]}},0):tl.to(im,{{scale:m[2],x:m[3],y:m[4],duration:m[1],ease:m[5]}},m[0]));
   SHAKES[n+1].forEach(q=>tl.set(w,{{x:q[1],y:q[2],rotation:q[3]}},q[0]));
   if(n<STARTS.length-1) tl.set(w,{{opacity:0}},e+.12);
 }});

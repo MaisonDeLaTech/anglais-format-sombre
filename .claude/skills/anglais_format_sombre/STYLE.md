@@ -51,7 +51,7 @@ Pour la chaîne Learn English : conte moral en priorité (> 60 s), la liste miro
 1. Le script (anglais simple) est validé par l'utilisateur avant toute génération.
 2. Une fiche personnage verrouillée (tête jaune lisse, vêtements) est rejointe à chaque prompt d'image. Décrire les persos visuellement, jamais par prénom.
 3. Un prompt image par plan (voir bloc ci-dessous), à copier dans son Flow. Pas d'API payante.
-4. Voix off ElevenLabs (voix Liam ou autre voix posée), sous-titres mot à mot, montage HyperFrames, léger zoom sur chaque image.
+4. Voix off ElevenLabs (voix Liam ou autre voix posée), sous-titres mot à mot, montage HyperFrames. Caméra qui suit le sens du texte : zoom doux sur place par défaut, zoom rapide vers la chose dite sur le mot clé, tremblement lent rare et seulement avec un zoom rapide, certaines images laissées normales (détail : étape 7 de `/anglais_format_sombre`).
 
 ### Bloc de style à coller dans chaque prompt image
 
